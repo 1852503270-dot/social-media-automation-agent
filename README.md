@@ -58,5 +58,23 @@ cp .env.example .env        # add your LLM API key
 python src/demo.py          # offline demo: parse -> classify -> image match
 ```
 
+**Sample demo output** (real run, no keys needed):
+
+```text
+$ python src/demo.py
+item     : demo-0001 (2026-12-01)
+title    : AI won't replace you — people who use it will
+category : tech (keyword hits=2)
+tags     : #AI #productivity #automation #careergrowth...
+------------------------------------------------------------
+item     : demo-0002 (2026-12-02)
+title    : How to save money on a 5000/month salary
+category : money (keyword hits=7)
+tags     : #personalfinance #saving #budgeting #moneyhabits...
+------------------------------------------------------------
+Pipeline OK: parse -> classify -> image match -> plan.
+```
+
+
 ---
 *Note: platform name and account details are redacted for compliance. This repo demonstrates the automation architecture; demo data only.*
