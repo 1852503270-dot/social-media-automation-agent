@@ -2,9 +2,6 @@
 
 Full-cycle short-video publishing automation on a short-video platform: session-persistent login, AI-generated captions, scheduled daily posting — **337+ posts processed end-to-end without manual steps**.
 
-![demo](screenshots/demo.gif)
-<!-- 【主人填：30秒录屏GIF——终端跑批+发布结果出现的那段 -->
-
 ## What it does
 
 - **Persistent sessions** — profile/cookie-based login state survives restarts; automatic session validation runs before every batch, with fallback re-login
@@ -30,7 +27,7 @@ Full-cycle short-video publishing automation on a short-video platform: session-
 ```mermaid
 flowchart TD
     A[Config] --> B{Session check<br/>DrissionPage + saved profile}
-    B -- valid --> C[(Content queue<br/>SQLite)]
+    B -- valid --> C[(Content queue<br/>markdown copy files)]
     B -- expired --> R[Auto re-login] --> C
     C --> D[Batch AI captions<br/>LLM API · retry/resume]
     D --> E[Publish flow<br/>login → fill → confirm → verify]
@@ -41,21 +38,24 @@ flowchart TD
 
 ```
 ├── src/
-│   ├── session.py        # login state & validation
-│   ├── copy_gen.py       # LLM caption batch generator
-│   ├── publish.py        # publish flow with fallbacks
-│   └── scheduler_entry.py# scheduled job entry point
+│   ├── config.py          # all tunables, selectors & env-driven secrets
+│   ├── session.py         # login state & validation (--login / --check)
+│   ├── copy_gen.py        # LLM caption batch generator (resume-safe)
+│   ├── content.py         # caption parsing + image matching (offline-safe)
+│   ├── publish.py         # publish flow with fallbacks & SMS handling
+│   ├── scheduler_entry.py # scheduled job entry point (--dry / --confirm)
+│   └── demo.py            # offline demo, no browser / key needed
 ├── screenshots/
 ├── requirements.txt
-└── .env.example          # keys never committed
+└── .env.example           # keys never committed
 ```
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env   # add your LLM API key
-python src/publish.py --dry-run
+cp .env.example .env        # add your LLM API key
+python src/demo.py          # offline demo: parse -> classify -> image match
 ```
 
 ---
