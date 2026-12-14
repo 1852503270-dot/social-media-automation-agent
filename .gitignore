@@ -1,14 +1,16 @@
-# secrets & personal data — never commit
+# secrets & personal data - never commit
 .env
 *.key
 *.pem
 *.p12
 
-# login state / browser profiles
+# login state / browser profiles / runtime data
 cookies/
 profile/
 user_data/
 *.cookie
+runtime_data/
+card_lib/
 
 # local data & outputs
 data/
