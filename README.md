@@ -1,17 +1,23 @@
 # Social Media Automation Agent
 
+> **⚠️ Compliance & risk notice — read before using**
+>
+> - Automating an account may **violate the target platform's Terms of Service** and can lead to rate-limiting, suspension or permanent bans.
+> - Rewriting and republishing other creators' material raises **copyright and attribution risks**; generated captions are derived from third-party transcripts.
+> - This repository is published **for learning and research only**. You are solely responsible for how you use it and for any consequences.
+
 Full-cycle short-video publishing automation on a short-video platform: session-persistent login, AI-generated captions, scheduled daily posting — **337+ posts processed end-to-end without manual steps**.
 
 ## What it does
 
 - **Persistent sessions** — profile/cookie-based login state survives restarts; automatic session validation runs before every batch, with fallback re-login
-- **AI copy generation** — batch-generates captions via an OpenAI-compatible LLM API with retry & resume: 337 items produced, **0 empty outputs**
-- **Scheduled publishing** — daily jobs via Windows Task Scheduler (cron-equivalent): each run publishes a queue and logs per-item results
-- **Resilient flows** — search / feed / publish flows with selector fallback strategies; failures trigger automatic screenshots + logs for debugging
+- **AI copy generation** — batch-generates captions via an OpenAI-compatible LLM API, resume-safe (finished items are skipped on re-runs; there is no automatic retry): 337 items produced, **0 empty outputs**
+- **Scheduled publishing** — daily jobs via Windows Task Scheduler (cron-equivalent): each run publishes a queue and logs per-item results; failed items are not marked done and are retried on the next run; overlapping runs are prevented by a process lock
+- **Resilient flows** — search / feed / publish flows with selector fallback strategies; failures trigger automatic screenshots (saved to `logs/`, timestamped) + logs for debugging
 
 ## Tech stack
 
-`Python` · `DrissionPage (Chromium automation)` · `OpenAI-compatible LLM API` · `SQLite` · `Windows Task Scheduler`
+`Python` · `DrissionPage (Chromium automation)` · `OpenAI-compatible LLM API` · `JSON state file` · `Windows Task Scheduler`
 
 ## Key numbers
 
@@ -39,13 +45,14 @@ flowchart TD
 ```
 ├── src/
 │   ├── config.py          # all tunables, selectors & env-driven secrets
+│   ├── fileutils.py       # atomic writes + single-instance process lock
 │   ├── session.py         # login state & validation (--login / --check)
 │   ├── copy_gen.py        # LLM caption batch generator (resume-safe)
 │   ├── content.py         # caption parsing + image matching (offline-safe)
 │   ├── publish.py         # publish flow with fallbacks & SMS handling
 │   ├── scheduler_entry.py # scheduled job entry point (--dry / --confirm)
 │   └── demo.py            # offline demo, no browser / key needed
-├── screenshots/
+├── logs/                  # failure screenshots (created at runtime, gitignored)
 ├── requirements.txt
 └── .env.example           # keys never committed
 ```
