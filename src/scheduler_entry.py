@@ -15,10 +15,12 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import sys
 import time
 from pathlib import Path
 
 from config import PUBLISH_BATCH_DELAY, QUEUE_DIR, STATE_FILE
+from fileutils import acquire_lock, atomic_write_json
 import publish
 
 
@@ -29,9 +31,7 @@ def load_state() -> dict:
 
 
 def save_state(s: dict) -> None:
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    STATE_FILE.write_text(json.dumps(s, ensure_ascii=False, indent=1),
-                          encoding="utf-8")
+    atomic_write_json(STATE_FILE, s)
 
 
 def main() -> None:
@@ -40,6 +40,13 @@ def main() -> None:
     ap.add_argument("--confirm", action="store_true", help="really publish")
     ap.add_argument("--n", type=int, default=5, help="items per run")
     a = ap.parse_args()
+
+    # Single-instance guard: overlapping cron runs must never publish twice.
+    # If another run holds the lock, yield quietly (exit 0, cron-friendly).
+    lock_fd = acquire_lock(STATE_FILE.parent / "scheduler.lock")
+    if lock_fd is None:
+        print("[scheduler] Another run is still in progress — exiting.")
+        sys.exit(0)
 
     state = load_state()
     copies = [publish.parse_copy(p) for p in sorted(QUEUE_DIR.glob("copy_*.md"))]
@@ -65,12 +72,19 @@ def main() -> None:
             continue
         try:
             ok = publish.publish_one(img, title, c["body"], c["tags"])
-            state[c["id"]] = {"date": time.strftime("%Y-%m-%d %H:%M"),
-                              "img": img, "title": title, "ok": ok}
-            save_state(state)
-            publish.log("DONE %s" % c["id"])
         except Exception as e:
             publish.log("FAIL %s %s" % (c["id"], e))
+        else:
+            # Only successful publishes are committed to state, so failed
+            # items stay pending and are retried on the next run.
+            if ok:
+                state[c["id"]] = {"date": time.strftime("%Y-%m-%d %H:%M"),
+                                  "img": img, "title": title, "ok": ok}
+                save_state(state)
+                publish.log("DONE %s" % c["id"])
+            else:
+                publish.log("FAIL %s no success confirmation "
+                            "(will retry next run)" % c["id"])
         time.sleep(random.uniform(*PUBLISH_BATCH_DELAY))
     publish.log("ALL DONE (run finished)")
 

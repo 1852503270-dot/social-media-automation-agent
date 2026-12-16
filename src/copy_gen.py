@@ -1,8 +1,9 @@
 """Batch caption generation via an OpenAI-compatible LLM API.
 
 Reads source material (video transcripts / post descriptions) from a metadata
-JSON file, then produces publish-ready captions with retry-safe, resumable
-batching: every finished item is written to copy_queue/ and skipped on re-runs.
+JSON file, then produces publish-ready captions with resume-safe batching:
+every finished item is written to copy_queue/ and skipped on re-runs (there
+is no automatic retry — re-run the command to resume where it stopped).
 
 Usage:
     python src/copy_gen.py --list                 # show material status
@@ -20,6 +21,7 @@ import urllib.request
 
 from config import (COPY_FORMAT, LLM_API_KEY, LLM_BASE_URL, LLM_MAX_TOKENS,
                     LLM_MODEL, LLM_TEMPERATURE, LLM_TIMEOUT, QUEUE_DIR)
+from fileutils import atomic_write_text
 
 # Metadata file with scraped source material:
 # {"posts": [{"id","title","date","url","likes","type","transcript"}, ...]}
@@ -71,8 +73,13 @@ def llm_chat(key: str, base_url: str, model: str,
 
 
 def pick_source(args) -> dict:
-    """Choose the next source item to process (resumable ordering)."""
-    posts = json.load(open(META_FILE, encoding="utf-8"))["posts"]
+    """Choose the next source item to process (resume-safe ordering).
+
+    --id selects explicitly, --random picks a random not-yet-generated item,
+    the default is newest-first among pending items.
+    """
+    with open(META_FILE, encoding="utf-8") as f:
+        posts = json.load(f)["posts"]
     vids = [x for x in posts
             if x.get("type") == "video" and len(x.get("transcript") or "") > 80]
     if args.id:
@@ -80,14 +87,17 @@ def pick_source(args) -> dict:
             if x["id"] == args.id:
                 return x
         raise SystemExit(f"[!] No transcribed video with id={args.id}")
+    pending = [x for x in vids
+               if not (QUEUE_DIR / f"copy_{x['id']}.md").is_file()]
     if args.random:
-        return random.choice(vids)
+        if not pending:
+            raise SystemExit("[random] All items already generated.")
+        return random.choice(pending)
     # Default: newest first, skipping items already generated (resume-safe).
-    vids.sort(key=lambda v: v.get("date") or "", reverse=True)
-    for x in vids:
-        if not (QUEUE_DIR / f"copy_{x['id']}.md").is_file():
-            return x
-    raise SystemExit("[list] All items already generated.")
+    pending.sort(key=lambda v: v.get("date") or "", reverse=True)
+    if not pending:
+        raise SystemExit("[list] All items already generated.")
+    return pending[0]
 
 
 def build_prompt(src: dict, style: str) -> str:
@@ -129,15 +139,15 @@ def generate_one(src: dict, key: str, base_url: str, model: str) -> str:
     header = (f"# Copy · {src.get('title', '')[:40]}\n\n"
               f"- Source: [{src['id']}]({src.get('url', '')}) | {src.get('date', '')}\n"
               f"- Generated: {time.strftime('%Y-%m-%d %H:%M')}\n\n---\n\n")
-    QUEUE_DIR.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(header + text, encoding="utf-8")
+    atomic_write_text(out_path, header + text)
     return str(out_path)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Source material -> publish-ready captions")
     ap.add_argument("--id", help="process one specific source id")
-    ap.add_argument("--random", action="store_true", help="pick a random item")
+    ap.add_argument("--random", action="store_true",
+                    help="pick a random not-yet-generated item (single mode)")
     ap.add_argument("--batch", type=int, default=0, help="generate N items")
     ap.add_argument("--list", action="store_true", help="show material status")
     ap.add_argument("--base-url", default=LLM_BASE_URL)
@@ -169,8 +179,9 @@ def main() -> None:
         todo = [x for x in vids
                 if not (QUEUE_DIR / f"copy_{x['id']}.md").is_file()][:a.batch]
     else:
-        todo = [x for x in vids
-                if not (QUEUE_DIR / f"copy_{x['id']}.md").is_file()][:1]
+        # Single-item mode: pick_source honors --random and the default
+        # newest-first ordering (the all-done case was handled above).
+        todo = [pick_source(a)]
 
     ok = 0
     for i, src in enumerate(todo):
