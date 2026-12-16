@@ -9,7 +9,7 @@ import random
 import re
 from pathlib import Path
 
-from config import COPY_FORMAT, IMAGE_CATEGORIES
+from config import COPY_FORMAT, IMAGE_CATEGORIES, LOGS_DIR
 
 
 def parse_copy(p: Path) -> dict:
@@ -43,6 +43,11 @@ def pick_img(text: str, state: dict, image_lib: Path) -> str | None:
     """Choose the least-used image whose category best matches the text."""
     cat, _ = classify(text)
     cands = sorted(image_lib.glob(f"{cat}_*.png")) or sorted(image_lib.glob("*.png"))
+    # Defensive filter: never publish debug screenshots (publish_fail*) or
+    # anything that ended up in the logs dir instead of the image library.
+    cands = [c for c in cands
+             if not c.name.startswith("publish_fail")
+             and LOGS_DIR not in c.resolve().parents]
     if not cands:
         return None
     # Prefer images that have not been used yet (usage tracked in state).

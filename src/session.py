@@ -56,15 +56,15 @@ def is_logged_in(tab) -> bool:
 
 
 def ensure_login(page):
-    """Return an authenticated tab, or exit with a clear instruction."""
+    """Return an authenticated tab, or raise RuntimeError so the caller can
+    log and continue. The caller owns the browser lifecycle (page.quit())."""
     tab = page.latest_tab
     tab.get(HOME_URL)
     human_pause(2, 4)
     if is_logged_in(tab):
         return tab
-    print("[!] No valid session. Run first: python src/session.py --login")
-    page.quit()
-    sys.exit(1)
+    raise RuntimeError(
+        "No valid session. Run first: python src/session.py --login")
 
 
 def cmd_login() -> None:

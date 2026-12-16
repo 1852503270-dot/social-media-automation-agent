@@ -12,9 +12,8 @@ Hard parts solved here (all platform-agnostic techniques):
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
-from config import (DESC_MAX_LEN, PUBLISH_URL,
+from config import (DESC_MAX_LEN, LOGS_DIR, PUBLISH_URL,
                     SELECTORS, TITLE_MAX_LEN, UPLOAD_TIMEOUT, LOG_FILE)
 from content import parse_copy, pick_img  # noqa: F401  (re-exported helpers)
 import session
@@ -72,8 +71,24 @@ def _type_multiline(editor, text: str) -> None:
 
 
 def publish_one(img: str, title: str, body: str, tags: str) -> bool:
-    """Run the full publish flow for one item. Returns True on success."""
+    """Run the full publish flow for one item. Returns True on success.
+
+    The browser is closed exactly once in finally, whatever the outcome —
+    mid-flow failures (login errors, missing elements, upload timeout) must
+    not leak Chromium processes.
+    """
     page = session.new_browser()
+    try:
+        return _publish_flow(page, img, title, body, tags)
+    finally:
+        try:
+            page.quit()
+        except Exception:
+            pass
+
+
+def _publish_flow(page, img: str, title: str, body: str, tags: str) -> bool:
+    """The publish steps themselves; the caller owns the page lifecycle."""
     tab = session.ensure_login(page)
     tab.get(PUBLISH_URL)
     session.human_pause(4, 6)
@@ -183,9 +198,11 @@ def publish_one(img: str, title: str, body: str, tags: str) -> bool:
         if not ok:
             log("  SMS wait timed out or verification not completed")
     if not ok and not need_sms:
-        fp = str(Path(img).parent / "publish_fail.png")
-        tab.get_screenshot(fp, full_page=True)
+        # Debug artifacts go to the gitignored logs dir with a timestamp —
+        # never into the image library (they must not be picked as content).
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        fp = LOGS_DIR / f"publish_fail_{time.strftime('%Y%m%d_%H%M%S')}.png"
+        tab.get_screenshot(str(fp), full_page=True)
         log(f"  failure screenshot: {fp}")
     log(f"  publish result: {'SUCCESS' if ok else 'no confirmation seen (verify manually)'}")
-    page.quit()
     return ok

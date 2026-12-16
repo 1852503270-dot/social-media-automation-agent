@@ -22,6 +22,7 @@ PROFILE_DIR = DATA_DIR / "browser_profile"      # persistent browser login state
 QUEUE_DIR = BASE_DIR / "copy_queue"             # generated captions awaiting publish
 STATE_FILE = DATA_DIR / "publish_state.json"
 LOG_FILE = DATA_DIR / "publish.log"
+LOGS_DIR = BASE_DIR / "logs"                    # failure screenshots etc. (gitignored)
 
 # ---------------------------------------------------------------- platform endpoints
 # Replace with the creator-studio URLs of your target platform.
